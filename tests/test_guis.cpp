@@ -1,5 +1,5 @@
 #include <gtest/gtest.h>
-#include "guis.hpp"
+#include "sss/guis/guis.hpp"
 #include "test_helpers.hpp"
 #include <sstream>
 

@@ -1,12 +1,17 @@
 cmake_minimum_required(VERSION 3.14)
 
+if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the build type." FORCE)
+endif()
+
 set(PROJECT_NAME sss-guis)
 project(${PROJECT_NAME}
         LANGUAGES CXX
-        VERSION 0.12.0
+        VERSION 0.13.0
         DESCRIPTION "An extensible YAML to graphical web application system")
 
 include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 
 set(EXECUTABLE_NAME ${PROJECT_NAME}_executable)
 set(LIBRARY_NAME ${PROJECT_NAME}_library)
@@ -15,6 +20,7 @@ set(CMAKE_INSTALL_RPATH "")
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
 set(CMAKE_SKIP_RPATH FALSE)
 set(CMAKE_SKIP_BUILD_RPATH FALSE)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 find_package(yaml-cpp REQUIRED)
 find_package(nlohmann_json REQUIRED)
@@ -37,6 +43,10 @@ option(SSS_GUIS_BUILD_AS_SHARED_LIBRARY "Build as shared library" OFF)
 option(SSS_GUIS_BUILD_AS_STATIC_LIBRARY "Build as static library" OFF)
 option(SSS_GUIS_BUILD_EXECUTABLE "Build an executable" ON)
 
+if (SSS_GUIS_BUILD_AS_SHARED_LIBRARY AND SSS_GUIS_BUILD_AS_STATIC_LIBRARY)
+    message(FATAL_ERROR "${PROJECT_NAME}: Enable either SSS_GUIS_BUILD_AS_SHARED_LIBRARY or SSS_GUIS_BUILD_AS_STATIC_LIBRARY, not both")
+endif()
+
 if (SSS_GUIS_BUILD_EXECUTABLE)
     if (NOT(SSS_GUIS_BUILD_AS_SHARED_LIBRARY OR SSS_GUIS_BUILD_AS_STATIC_LIBRARY))
         set(SSS_GUIS_BUILD_AS_SHARED_LIBRARY ON)
@@ -54,15 +64,22 @@ elseif (NOT(SSS_GUIS_BUILD_EXECUTABLE))
     message(FATAL_ERROR "${PROJECT_NAME}: Nothing is configured to be built")
 endif()
 
+add_library(sss::guis ALIAS ${LIBRARY_NAME})
+
 set_target_properties(${LIBRARY_NAME} PROPERTIES
                       OUTPUT_NAME ${PROJECT_NAME}
-                      EXPORT_NAME GUIS
+                      EXPORT_NAME guis
+                      VERSION ${PROJECT_VERSION}
+                      SOVERSION ${PROJECT_VERSION_MAJOR}
 )
 
 target_include_directories(${LIBRARY_NAME} PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+
+target_include_directories(${LIBRARY_NAME} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 target_link_libraries(${LIBRARY_NAME} PRIVATE Threads::Threads
@@ -75,8 +92,8 @@ target_compile_options(${LIBRARY_NAME} PRIVATE -Wall -Wextra -Wpedantic -Werror 
 
 if (SSS_GUIS_BUILD_EXECUTABLE)
     message("   Building ${PROJECT_NAME} as an executable (as well)")
-    add_executable(${EXECUTABLE_NAME} main.cpp)
-    target_link_libraries(${EXECUTABLE_NAME} PRIVATE ${LIBRARY_NAME})
+    add_executable(${EXECUTABLE_NAME} src/main.cpp)
+    target_link_libraries(${EXECUTABLE_NAME} PRIVATE sss::guis)
     target_compile_definitions(${EXECUTABLE_NAME} PRIVATE
                                SSS_GUIS_VERSION_MAJOR=${${PROJECT_NAME}_VERSION_MAJOR}
                                SSS_GUIS_VERSION_MINOR=${${PROJECT_NAME}_VERSION_MINOR}
@@ -100,8 +117,8 @@ install(TARGETS ${LIBRARY_NAME}
         DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/
-        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/sss/guis/
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/sss
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 
 install(FILES ${SSS_GUIS_NPM_TARBALL}
@@ -110,8 +127,28 @@ install(FILES ${SSS_GUIS_NPM_TARBALL}
 
 install(EXPORT SSS_GUIS_TARGETS
         FILE ${PROJECT_NAME}Targets.cmake
-        NAMESPACE SSS::
+        NAMESPACE sss::
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}
+)
+
+if (SSS_GUIS_BUILD_AS_STATIC_LIBRARY)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
+         "include(CMakeFindDependencyMacro)\nfind_dependency(Threads)\nfind_dependency(yaml-cpp)\nfind_dependency(nlohmann_json)\ninclude(\"\${CMAKE_CURRENT_LIST_DIR}/${PROJECT_NAME}Targets.cmake\")\n")
+else()
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
+         "include(\"\${CMAKE_CURRENT_LIST_DIR}/${PROJECT_NAME}Targets.cmake\")\n")
+endif()
+
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}"
+    COMPATIBILITY SameMajorVersion
+)
+
+install(FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}"
 )
 
 set(CPACK_GENERATOR "DEB")

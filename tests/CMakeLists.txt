@@ -10,6 +10,10 @@ add_executable(unit_tests
     test_guis.cpp
 )
 
+target_include_directories(unit_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/src
+)
+
 target_link_libraries(unit_tests PRIVATE
     ${LIBRARY_NAME}
     GTest::gtest

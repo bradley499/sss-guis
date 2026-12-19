@@ -1,4 +1,4 @@
-#include "guis.hpp"
+#include "sss/guis/guis.hpp"
 #include "generation.hpp"
 
 using namespace sss::guis;
